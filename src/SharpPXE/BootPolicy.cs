@@ -104,8 +104,9 @@ public sealed class BootPolicy(Config cfg)
         if (string.IsNullOrWhiteSpace(file)) return null;
 
         // {server} is the address on the adapter this request arrived on, so the same INI works
-        // on any interface and on any machine.
+        // on any interface and on any machine. {http} is that address as a URL, with the port.
         file = file.Replace("{server}", serverIp, StringComparison.OrdinalIgnoreCase)
+                   .Replace("{http}", Config.HttpBase(serverIp, cfg.HttpPort), StringComparison.OrdinalIgnoreCase)
                    .Replace("{mac}", p.MacPretty, StringComparison.OrdinalIgnoreCase);
         var kind = ipxe ? $"iPXE/{ArchName(arch)}" : ArchName(arch);
         return new Decision(file, kind, ipxe, httpClient);

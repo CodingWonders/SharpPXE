@@ -46,16 +46,17 @@ public sealed class Config
     /// <summary>Check/create the Windows Firewall rule at startup (see Firewall.cs).</summary>
     public bool Firewall = true;
 
-    // [boot]  filenames are relative to Root (TFTP) unless they are http:// URLs.
+    // [boot]  filenames are relative to Root (TFTP) unless they are URLs. {http} is this server's
+    // own URL, see HttpBase.
     public string BootBios = "undionly.kpxe";
     public string BootUefiX64 = "ipxe.efi";
     public string BootUefiIa32 = "ipxe-i386.efi";
     public string BootUefiArm64 = "ipxe-arm64.efi";
-    public string BootHttpX64 = "http://{server}/ipxe.efi";
-    public string BootHttpArm64 = "http://{server}/ipxe-arm64.efi";
+    public string BootHttpX64 = "{http}/ipxe.efi";
+    public string BootHttpArm64 = "{http}/ipxe-arm64.efi";
     /// <summary>What to hand iPXE once it is running (detected via option 77 / 175).</summary>
-    public string IpxeScript = "http://{server}/boot.ipxe";
-    /// <summary>Per-MAC overrides of the iPXE script, e.g. [mac] 00-15-5d-01-02-03=http://{server}/special.ipxe</summary>
+    public string IpxeScript = "{http}/boot.ipxe";
+    /// <summary>Per-MAC overrides of the iPXE script, e.g. [mac] 00-15-5d-01-02-03={http}/special.ipxe</summary>
     public Dictionary<string, string> MacScripts = new(StringComparer.OrdinalIgnoreCase);
 
     // [dhcp]  only used when mode=dhcp
@@ -69,6 +70,13 @@ public sealed class Config
     public int TftpMaxWindow = 16;
     public int TftpTimeoutMs = 1500;
     public int TftpRetries = 6;
+
+    /// <summary>
+    /// This server's URL as a client sees it, without a trailing slash: what {http} stands for in
+    /// the INI and in iPXE scripts. The port comes from http_port, so it is set in one place only.
+    /// </summary>
+    public static string HttpBase(string serverIp, int httpPort) =>
+        httpPort == 80 ? $"http://{serverIp}" : $"http://{serverIp}:{httpPort}";
 
     public string RootFullPath => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, Root));
 

@@ -32,7 +32,7 @@ with a header comment explaining its part.
 1. UEFI firmware broadcasts a DHCPDISCOVER. Your router or DHCP server gives it an address, and
    SharpPXE's proxy offer gives it `ipxe.efi` (chosen by DHCP option 93, client architecture).
 2. The firmware downloads `ipxe.efi` over TFTP.
-3. iPXE asks again. SharpPXE sees option 77 = `iPXE` and returns `http://<server>/boot.ipxe`
+3. iPXE asks again. SharpPXE sees option 77 = `iPXE` and returns `{http}/boot.ipxe`
    instead, so the client doesn't load iPXE again in a loop.
 4. `boot.ipxe` loads `wimboot` plus WinPE's `boot.wim` over HTTP, which is much faster than TFTP.
 
@@ -67,7 +67,11 @@ with a header comment explaining its part.
 - `{server}`: the server IP on the interface the client reached
 - `{http}`: `http://{server}` (plus `:port` if it isn't 80)
 
-Boot file names in the INI also accept `{server}` and `{mac}`. Per-machine scripts go in `[mac]`.
+Boot file names in the INI accept `{http}` and `{server}` as well, and `{mac}`. Per-machine scripts go in `[mac]`.
+
+Write `{http}/file` rather than `http://{server}/file`: with a custom `http_port`, only `{http}` has
+the port. That way the port is set in one place, `http_port`, and nothing has to be edited when it
+or the address of the server changes.
 
 ## Windows Firewall
 

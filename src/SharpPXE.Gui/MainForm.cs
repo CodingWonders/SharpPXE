@@ -257,17 +257,17 @@ public sealed class MainForm : Form
         BootRow("uefi_arm64", "UEFI ARM64", "ipxe-arm64.efi", false);
         BootRow("uefi_ia32", "UEFI IA32", "ipxe-i386.efi", false);
         Header(t, "UEFI HTTP Boot: firmware that downloads over HTTP directly");
-        BootRow("httpboot_x64", "HTTP Boot x64", "http://{server}/ipxe.efi", true);
-        BootRow("httpboot_arm64", "HTTP Boot ARM64", "http://{server}/ipxe-arm64.efi", true);
+        BootRow("httpboot_x64", "HTTP Boot x64", "{http}/ipxe.efi", true);
+        BootRow("httpboot_arm64", "HTTP Boot ARM64", "{http}/ipxe-arm64.efi", true);
         Header(t, "Second stage: what iPXE loads once it is running");
-        BootRow("ipxe", "iPXE script", "http://{server}/boot.ipxe", true);
+        BootRow("ipxe", "iPXE script", "{http}/boot.ipxe", true);
 
         var editScript = new Button { Text = "Edit boot.ipxe...", AutoSize = true };
         editScript.Click += (_, _) => EditIpxeScript();
         var openRoot = new Button { Text = "Open root folder", AutoSize = true };
         openRoot.Click += (_, _) => { if (Directory.Exists(RootFullPath)) Process.Start("explorer.exe", RootFullPath); };
         Row(t, "", Flow(editScript, openRoot),
-            hint: "{server} = this server's IP on the adapter the client used. {mac} = client MAC. Leave a field empty to ignore that kind of client.");
+            hint: "{http} = this server's URL, with its HTTP port. {server} = its IP on the adapter the client used. {mac} = client MAC. Leave a field empty to ignore that kind of client.");
         return Page("Boot files", t);
     }
 
@@ -287,7 +287,7 @@ public sealed class MainForm : Form
         {
             Dock = DockStyle.Top, AutoSize = false, Height = 40, ForeColor = SystemColors.GrayText, Padding = new Padding(2, 6, 2, 0),
             Text = "Machines listed here get their own iPXE script instead of the default one. Any MAC format works " +
-                   "(00-15-5D-01-02-03, 00:15:5d:01:02:03). Example script: http://{server}/lab-pc.ipxe",
+                   "(00-15-5D-01-02-03, 00:15:5d:01:02:03). Example script: {http}/lab-pc.ipxe",
         };
         var page = new TabPage("Per machine") { Padding = new Padding(8) };
         page.Controls.Add(_gridMac);
@@ -588,9 +588,9 @@ public sealed class MainForm : Form
         var v = box.Text.Trim();
         string? rel = v;
         if (v.Length == 0) { state.Text = "not used"; state.ForeColor = SystemColors.GrayText; return; }
-        if (v.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || v.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        if (v.StartsWith("{http}", StringComparison.OrdinalIgnoreCase) || v.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || v.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
         {
-            var probe = v.Replace("{server}", "server.local", StringComparison.OrdinalIgnoreCase);
+            var probe = FillInProbe(v);
             if (!Uri.TryCreate(probe, UriKind.Absolute, out var uri) || uri.Host != "server.local")
             {
                 state.Text = "external URL"; state.ForeColor = SystemColors.GrayText; return;
@@ -603,6 +603,11 @@ public sealed class MainForm : Form
         state.ForeColor = ok ? Color.SeaGreen : Color.Firebrick;
     }
 
+    /// <summary>The URL with a made-up name for this server, to tell its own files from other servers'.</summary>
+    static string FillInProbe(string url) =>
+        url.Replace("{http}", "http://server.local", StringComparison.OrdinalIgnoreCase)
+           .Replace("{server}", "server.local", StringComparison.OrdinalIgnoreCase);
+
     void BrowseBootFile(TextBox box, bool asUrl)
     {
         using var dlg = new OpenFileDialog { InitialDirectory = Directory.Exists(RootFullPath) ? RootFullPath : ServerDir, Title = "Choose a file inside the root folder" };
@@ -614,7 +619,7 @@ public sealed class MainForm : Form
             return;
         }
         var rel = dlg.FileName[root.Length..].Replace('\\', '/');
-        box.Text = asUrl ? "http://{server}/" + rel : rel;
+        box.Text = asUrl ? "{http}/" + rel : rel;
     }
 
     void BrowseRoot()
@@ -629,7 +634,7 @@ public sealed class MainForm : Form
     void EditIpxeScript()
     {
         var path = Path.Combine(RootFullPath, "boot.ipxe");
-        var v = _bootFields["ipxe"].Box.Text.Trim().Replace("{server}", "server.local", StringComparison.OrdinalIgnoreCase);
+        var v = FillInProbe(_bootFields["ipxe"].Box.Text.Trim());
         if (Uri.TryCreate(v, UriKind.Absolute, out var uri) && uri.Host == "server.local")
             path = Path.Combine(RootFullPath, Uri.UnescapeDataString(uri.AbsolutePath).TrimStart('/'));
         if (!File.Exists(path))

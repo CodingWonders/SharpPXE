@@ -60,10 +60,9 @@ public sealed class FileProvider(Config cfg)
             // SequentialScan: tells Windows to read ahead, which suits whole-file downloads.
             return new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.SequentialScan);
 
-        var httpBase = httpPort == 80 ? $"http://{serverIp}" : $"http://{serverIp}:{httpPort}";
         var text = File.ReadAllText(fullPath)
             .Replace("{server}", serverIp, StringComparison.OrdinalIgnoreCase)
-            .Replace("{http}", httpBase, StringComparison.OrdinalIgnoreCase);
+            .Replace("{http}", Config.HttpBase(serverIp, httpPort), StringComparison.OrdinalIgnoreCase);
         return new MemoryStream(Encoding.UTF8.GetBytes(text), writable: false);
     }
 }
