@@ -100,6 +100,12 @@ UDP 67 can't be shared with the Windows **DHCP Server** role, **WDS** (which als
 or **Internet Connection Sharing / Hyper-V Default Switch** on the same adapter. SharpPXE logs which
 bind failed. Use `bind=` to keep it off adapters that already have a DHCP service.
 
+## Starting with Windows
+
+At boot the service can start before the network is ready. It waits up to 60 seconds until it can
+use its addresses, and logs when it had to. With `bind=` it waits for each of those addresses;
+without it, for the first ones that Windows has.
+
 ## The GUI
 
 - **Start / Stop server** runs `SharpPXE.exe` as a child process and shows its log live, in color.

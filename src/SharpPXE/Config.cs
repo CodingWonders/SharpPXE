@@ -78,6 +78,9 @@ public sealed class Config
     public static string HttpBase(string serverIp, int httpPort) =>
         httpPort == 80 ? $"http://{serverIp}" : $"http://{serverIp}:{httpPort}";
 
+    /// <summary>Logged when <see cref="ResolveInterfaces"/> finds nothing to serve on.</summary>
+    public const string NoInterfaces = "No usable IPv4 interfaces. Set [server] bind= to an address on this machine.";
+
     public string RootFullPath => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, Root));
 
     /// <summary>
@@ -201,7 +204,8 @@ public sealed class Config
     /// 169.254.x.x addresses are skipped because Windows assigns them to adapters that got no
     /// DHCP lease. They're usually unplugged or virtual, and serving on them only adds noise.
     /// </remarks>
-    public List<(IPAddress Ip, IPAddress Mask)> ResolveInterfaces()
+    /// <param name="warn">Log the bind= addresses that are not on this machine.</param>
+    public List<(IPAddress Ip, IPAddress Mask)> ResolveInterfaces(bool warn = true)
     {
         var all = new List<(IPAddress, IPAddress)>();
         foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
@@ -222,8 +226,8 @@ public sealed class Config
             foreach (var ip in Bind)
             {
                 var match = all.FirstOrDefault(a => a.Item1.Equals(ip));
-                if (match.Item1 is null) Log.Warn($"bind address {ip} is not on this machine (or the adapter is down)");
-                else result.Add(match);
+                if (match.Item1 is not null) result.Add(match);
+                else if (warn) Log.Warn($"bind address {ip} is not on this machine (or the adapter is down)");
             }
             return result;
         }

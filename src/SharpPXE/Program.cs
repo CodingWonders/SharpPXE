@@ -34,10 +34,12 @@ using System.Diagnostics;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Hosting.WindowsServices;
 using Microsoft.Extensions.Logging;
 using SharpPXE;
 using SharpPXE.Dhcp;
 using SharpPXE.Http;
+using SharpPXE.Net;
 using SharpPXE.Tftp;
 
 const string ServiceName = "SharpPXE";
@@ -91,9 +93,13 @@ Log.Info($"SharpPXE {typeof(Config).Assembly.GetName().Version?.ToString(3)} - c
 Log.Info($"Mode: {cfg.Mode}, root: {cfg.RootFullPath}");
 
 if (!Directory.Exists(cfg.RootFullPath)) Log.Warn($"Root folder does not exist: {cfg.RootFullPath}");
-var ifaces = cfg.ResolveInterfaces();
-if (ifaces.Count == 0) { Log.Error("No usable IPv4 interfaces. Set [server] bind= to an address on this machine."); return 1; }
-Log.Info("Interfaces: " + string.Join(", ", ifaces.Select(i => i.Ip)));
+// The service checks this later (see NetworkReady.cs): at boot the network may not be ready yet.
+if (!WindowsServiceHelpers.IsWindowsService())
+{
+    var ifaces = cfg.ResolveInterfaces();
+    if (ifaces.Count == 0) { Log.Error(Config.NoInterfaces); return 1; }
+    Log.Info("Interfaces: " + string.Join(", ", ifaces.Select(i => i.Ip)));
+}
 
 // Firewall: whatever started us (service, console, GUI), make sure clients can get in.
 if (cfg.Firewall && OperatingSystem.IsWindows())
@@ -109,6 +115,9 @@ void AddServices(IServiceCollection s)
     s.AddSingleton(cfg);
     s.AddSingleton<BootPolicy>();
     s.AddSingleton<FileProvider>();
+    // First, so that the servers below only start once their addresses can be used.
+    s.AddHostedService<NetworkReady>();
+    if (cfg.Http) s.AddHostedService<HttpListeners>();
     s.AddHostedService<DhcpServer>();
     s.AddHostedService<TftpServer>();
     s.AddWindowsService(o => o.ServiceName = ServiceName);
@@ -125,7 +134,7 @@ try
         // because a service otherwise starts in C:\Windows\System32.
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = args, ContentRootPath = AppContext.BaseDirectory });
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
-        HttpFileServer.ConfigureListeners(builder.WebHost, cfg);
+        HttpFileServer.ConfigureKestrel(builder.WebHost);
         AddServices(builder.Services);
         var app = builder.Build();
         HttpFileServer.Map(app, cfg, app.Services.GetRequiredService<FileProvider>());

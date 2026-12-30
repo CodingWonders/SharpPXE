@@ -23,25 +23,21 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 
 namespace SharpPXE.Http;
 
 /// <summary>Static file server for iPXE, wimboot and UEFI HTTP Boot (Kestrel).</summary>
 public static class HttpFileServer
 {
-    /// <summary>Tells Kestrel which addresses and port to listen on.</summary>
-    public static void ConfigureListeners(IWebHostBuilder web, Config cfg)
+    /// <summary>Kestrel's general settings. The addresses come later, see <see cref="HttpListeners"/>.</summary>
+    public static void ConfigureKestrel(IWebHostBuilder web)
     {
         web.ConfigureKestrel(k =>
         {
             k.AddServerHeader = false;          // no "Server: Kestrel" header
             k.Limits.MaxRequestBodySize = 0;    // we never accept uploads
-            // Boot firmware speaks HTTP/1.1 only, so don't offer HTTP/2.
-            if (cfg.Bind.Count == 0)
-                k.Listen(IPAddress.Any, cfg.HttpPort, l => l.Protocols = HttpProtocols.Http1);
-            else
-                foreach (var (ip, _) in cfg.ResolveInterfaces())
-                    k.Listen(ip, cfg.HttpPort, l => l.Protocols = HttpProtocols.Http1);
         });
     }
 
@@ -94,4 +90,23 @@ public static class HttpFileServer
             await TypedResults.PhysicalFile(full, "application/octet-stream", enableRangeProcessing: true).ExecuteAsync(ctx);
         });
     }
+}
+
+/// <summary>
+/// Tells Kestrel which addresses and port to listen on. ConfigureKestrel runs while the host is
+/// being built, when the network may not be ready at boot. This runs after
+/// <see cref="Net.NetworkReady"/> and before Kestrel itself, which the host starts last.
+/// </summary>
+public sealed class HttpListeners(Config cfg, IOptions<KestrelServerOptions> kestrel) : IHostedService
+{
+    public Task StartAsync(CancellationToken ct)
+    {
+        var addresses = cfg.Bind.Count == 0 ? [IPAddress.Any] : cfg.ResolveInterfaces().Select(i => i.Ip);
+        // Boot firmware speaks HTTP/1.1 only, so don't offer HTTP/2.
+        foreach (var ip in addresses)
+            kestrel.Value.Listen(ip, cfg.HttpPort, l => l.Protocols = HttpProtocols.Http1);
+        return Task.CompletedTask;
+    }
+
+    public Task StopAsync(CancellationToken ct) => Task.CompletedTask;
 }
